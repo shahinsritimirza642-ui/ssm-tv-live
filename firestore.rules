@@ -1,0 +1,465 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitive Helpers ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCompositeId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 210 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isSafeUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen && (url.size() == 0 || url.matches('^https?://.+'));
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'shahinsmritemirza642@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)))
+      );
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'role', 'status', 'emailVerified', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoUrl' in data) || isSafeUrl(data.photoUrl, 512))
+        && data.role is string && data.role in ['user', 'admin']
+        && data.status is string && data.status in ['active', 'suspended']
+        && isOptionalBool(data, 'emailVerified')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'level', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'level', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == adminId && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.level is string && data.level in ['super_admin', 'admin']
+        && isOptionalString(data, 'createdBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCountry(data, countryId) {
+      return data.keys().hasAll(['id', 'name', 'code', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'code', 'region', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == countryId && data.id.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 10
+        && isOptionalString(data, 'region', 60)
+        && data.sortOrder is number
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data, categoryId) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'slug', 'description', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == categoryId && data.id.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 64 && data.slug.matches('^[a-zA-Z0-9_\\-]+$')
+        && isOptionalString(data, 'description', 240)
+        && data.sortOrder is number
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChannel(data, channelId) {
+      return data.keys().hasAll(['id', 'name', 'countryId', 'countryName', 'language', 'categoryId', 'categoryName', 'broadcaster', 'description', 'officialWebsiteUrl', 'streamFormat', 'status', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'logoUrl', 'countryId', 'countryName', 'language', 'categoryId', 'categoryName', 'broadcaster', 'description', 'officialWebsiteUrl', 'streamFormat', 'status', 'isActive', 'isFeatured', 'sortOrder', 'activeServerCount', 'lastCheckedAt', 'lastError', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == channelId && data.id.size() <= 80
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('logoUrl' in data) || isSafeUrl(data.logoUrl, 512))
+        && data.countryId is string && data.countryId.size() >= 1 && data.countryId.size() <= 64
+        && data.countryName is string && data.countryName.size() >= 1 && data.countryName.size() <= 80
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 60
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 80
+        && data.broadcaster is string && data.broadcaster.size() >= 1 && data.broadcaster.size() <= 120
+        && data.description is string && data.description.size() <= 1200
+        && isSafeUrl(data.officialWebsiteUrl, 512)
+        && data.streamFormat is string && data.streamFormat in ['HLS', 'MP4', 'DASH', 'NONE']
+        && data.status is string && data.status in ['online', 'offline', 'no_stream', 'drm_protected', 'error', 'checking']
+        && data.isActive is bool
+        && isOptionalBool(data, 'isFeatured')
+        && isOptionalNumber(data, 'sortOrder')
+        && isOptionalNumber(data, 'activeServerCount')
+        && isOptionalString(data, 'lastCheckedAt', 64)
+        && isOptionalString(data, 'lastError', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStreamServer(data, serverId) {
+      return data.keys().hasAll(['id', 'channelId', 'serverSlot', 'serverName', 'streamUrl', 'protocol', 'quality', 'priority', 'isActive', 'lastStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'channelId', 'serverSlot', 'serverName', 'streamUrl', 'protocol', 'quality', 'priority', 'isActive', 'userAgent', 'referer', 'customHeaders', 'lastStatus', 'lastHttpCode', 'lastLatencyMs', 'lastError', 'lastCheckedAt', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == serverId && data.id.size() <= 100
+        && data.channelId is string && data.channelId.size() >= 1 && data.channelId.size() <= 80
+        && data.serverSlot is number && data.serverSlot >= 1 && data.serverSlot <= 5
+        && data.serverName is string && data.serverName.size() >= 1 && data.serverName.size() <= 80
+        && isSafeUrl(data.streamUrl, 1024)
+        && data.protocol is string && data.protocol in ['HLS', 'MP4', 'DASH']
+        && data.quality is string && data.quality.size() <= 32
+        && data.priority is number && data.priority >= 1 && data.priority <= 10
+        && data.isActive is bool
+        && isOptionalString(data, 'userAgent', 256)
+        && (!('referer' in data) || isSafeUrl(data.referer, 512))
+        && isOptionalString(data, 'customHeaders', 1024)
+        && data.lastStatus is string && data.lastStatus in ['online', 'offline', 'no_stream', 'drm_protected', 'error', 'unchecked', 'expired']
+        && isOptionalNumber(data, 'lastHttpCode')
+        && isOptionalNumber(data, 'lastLatencyMs')
+        && isOptionalString(data, 'lastError', 400)
+        && isOptionalString(data, 'lastCheckedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, favoriteId) {
+      return data.keys().hasAll(['id', 'userId', 'channelId', 'channelName', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'channelId', 'channelName', 'countryName', 'categoryName', 'logoUrl', 'createdAt'])
+        && data.id is string && data.id == favoriteId && data.id.size() <= 210
+        && data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.channelId is string && data.channelId.size() >= 1 && data.channelId.size() <= 80
+        && data.id == request.auth.uid + '_' + data.channelId
+        && data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 120
+        && isOptionalString(data, 'countryName', 80)
+        && isOptionalString(data, 'categoryName', 80)
+        && (!('logoUrl' in data) || isSafeUrl(data.logoUrl, 512))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWatchHistory(data, historyId) {
+      return data.keys().hasAll(['id', 'userId', 'channelId', 'channelName', 'watchedAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'channelId', 'channelName', 'countryName', 'categoryName', 'logoUrl', 'lastServerSlot', 'watchedAt', 'updatedAt'])
+        && data.id is string && data.id == historyId && data.id.size() <= 210
+        && data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.channelId is string && data.channelId.size() >= 1 && data.channelId.size() <= 80
+        && data.id == request.auth.uid + '_' + data.channelId
+        && data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 120
+        && isOptionalString(data, 'countryName', 80)
+        && isOptionalString(data, 'categoryName', 80)
+        && (!('logoUrl' in data) || isSafeUrl(data.logoUrl, 512))
+        && isOptionalNumber(data, 'lastServerSlot')
+        && data.watchedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data, reportId) {
+      return data.keys().hasAll(['id', 'channelId', 'channelName', 'reason', 'details', 'reporterId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'channelId', 'channelName', 'serverSlot', 'reason', 'details', 'reporterId', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == reportId && data.id.size() <= 128
+        && data.channelId is string && data.channelId.size() >= 1 && data.channelId.size() <= 80
+        && data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 120
+        && isOptionalNumber(data, 'serverSlot')
+        && data.reason is string && data.reason in ['offline', 'buffering', 'wrong_channel', 'broken_audio', 'expired_url', 'other']
+        && data.details is string && data.details.size() <= 1000
+        && data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128
+        && data.status is string && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && isOptionalString(data, 'adminNote', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll(['appName', 'splashEnabled', 'themeAccent', 'defaultCountryId', 'defaultCategoryId', 'autoplayEnabled', 'autoFailoverEnabled', 'mutedStart', 'appVersion', 'updatedAt'])
+        && data.keys().hasOnly(['appName', 'appLogoUrl', 'splashEnabled', 'themeAccent', 'defaultCountryId', 'defaultCategoryId', 'autoplayEnabled', 'autoFailoverEnabled', 'mutedStart', 'contactEmail', 'contactUrl', 'apkDownloadUrl', 'privacyPolicy', 'termsAndConditions', 'appVersion', 'directorySeeded', 'updatedAt'])
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80
+        && (!('appLogoUrl' in data) || isSafeUrl(data.appLogoUrl, 512))
+        && data.splashEnabled is bool
+        && data.themeAccent is string && data.themeAccent in ['cyan', 'blue', 'sky']
+        && data.defaultCountryId is string && data.defaultCountryId.size() <= 64
+        && data.defaultCategoryId is string && data.defaultCategoryId.size() <= 64
+        && data.autoplayEnabled is bool
+        && data.autoFailoverEnabled is bool
+        && data.mutedStart is bool
+        && isOptionalString(data, 'contactEmail', 254)
+        && (!('contactUrl' in data) || isSafeUrl(data.contactUrl, 512))
+        && (!('apkDownloadUrl' in data) || isSafeUrl(data.apkDownloadUrl, 1024))
+        && isOptionalString(data, 'privacyPolicy', 6000)
+        && isOptionalString(data, 'termsAndConditions', 6000)
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && isOptionalBool(data, 'directorySeeded')
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Connection Test Document ----------
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // ---------- Users (PII strictly isolated to owner or admin) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'user' || (incoming().role == 'admin' && isBootstrappedAdmin()))
+        && incoming().status == 'active';
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'emailVerified', 'updatedAt']))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'role', 'status', 'emailVerified', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---------- Admins ----------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(adminId)
+        && isValidAdminRecord(incoming(), adminId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isBootstrappedAdmin() || isAdmin());
+      allow update: if isValidAdminRecord(incoming(), adminId)
+        && isValidId(adminId)
+        && isAdmin()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'level', 'updatedAt']);
+      allow delete: if isValidId(adminId) && isBootstrappedAdmin() && adminId != request.auth.uid;
+    }
+
+    // ---------- Countries (Public Read, Admin Write) ----------
+    match /countries/{countryId} {
+      allow get: if isValidId(countryId);
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(countryId)
+        && isValidCountry(incoming(), countryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidCountry(incoming(), countryId)
+        && isValidId(countryId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'region', 'sortOrder', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(countryId) && isAdmin();
+    }
+
+    // ---------- Categories (Public Read, Admin Write) ----------
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(categoryId)
+        && isValidCategory(incoming(), categoryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidCategory(incoming(), categoryId)
+        && isValidId(categoryId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'description', 'sortOrder', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // ---------- Channels (Public Read, Admin Write) ----------
+    match /channels/{channelId} {
+      allow get: if isValidId(channelId);
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(channelId)
+        && isValidChannel(incoming(), channelId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidChannel(incoming(), channelId)
+        && isValidId(channelId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'logoUrl', 'countryId', 'countryName', 'language', 'categoryId', 'categoryName',
+          'broadcaster', 'description', 'officialWebsiteUrl', 'streamFormat', 'status',
+          'isActive', 'isFeatured', 'sortOrder', 'activeServerCount', 'lastCheckedAt', 'lastError', 'updatedAt'
+        ]);
+      allow delete: if isValidId(channelId) && isAdmin();
+    }
+
+    // ---------- Stream Servers (Public Read for Active, Admin Write) ----------
+    match /stream_servers/{serverId} {
+      allow get: if isValidId(serverId) && (resource.data.isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(serverId)
+        && isValidStreamServer(incoming(), serverId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidStreamServer(incoming(), serverId)
+        && isValidId(serverId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().channelId == existing().channelId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'serverSlot', 'serverName', 'streamUrl', 'protocol', 'quality', 'priority',
+          'isActive', 'userAgent', 'referer', 'customHeaders', 'lastStatus', 'lastHttpCode',
+          'lastLatencyMs', 'lastError', 'lastCheckedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(serverId) && isAdmin();
+    }
+
+    // ---------- Favorites (Strictly Owner-Scoped) ----------
+    match /favorites/{favoriteId} {
+      allow get: if isValidCompositeId(favoriteId) && isSignedIn() && resource.data.userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidCompositeId(favoriteId)
+        && isValidFavorite(incoming(), favoriteId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidFavorite(incoming(), favoriteId)
+        && isValidCompositeId(favoriteId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().channelId == existing().channelId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['channelName', 'countryName', 'categoryName', 'logoUrl']);
+      allow delete: if isValidCompositeId(favoriteId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // ---------- Watch History (Strictly Owner-Scoped) ----------
+    match /watch_history/{historyId} {
+      allow get: if isValidCompositeId(historyId) && isSignedIn() && resource.data.userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidCompositeId(historyId)
+        && isValidWatchHistory(incoming(), historyId)
+        && incoming().watchedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidWatchHistory(incoming(), historyId)
+        && isValidCompositeId(historyId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().channelId == existing().channelId
+        && incoming().watchedAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['channelName', 'countryName', 'categoryName', 'logoUrl', 'lastServerSlot', 'watchedAt', 'updatedAt']);
+      allow delete: if isValidCompositeId(historyId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // ---------- Broken Stream Reports ----------
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (resource.data.reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.reporterId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(reportId)
+        && isValidReport(incoming(), reportId)
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && !('adminNote' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidReport(incoming(), reportId)
+        && isValidId(reportId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().reporterId == existing().reporterId
+        && incoming().channelId == existing().channelId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // ---------- App Settings (Public Read, Admin Write) ----------
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'global';
+      allow create: if isSignedIn()
+        && isValidId(settingId)
+        && settingId == 'global'
+        && isValidAppSettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidAppSettings(incoming())
+        && isValidId(settingId)
+        && settingId == 'global'
+        && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'appName', 'appLogoUrl', 'splashEnabled', 'themeAccent', 'defaultCountryId', 'defaultCategoryId',
+          'autoplayEnabled', 'autoFailoverEnabled', 'mutedStart', 'contactEmail', 'contactUrl', 'apkDownloadUrl',
+          'privacyPolicy', 'termsAndConditions', 'appVersion', 'directorySeeded', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

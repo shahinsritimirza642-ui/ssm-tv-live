@@ -1,0 +1,6 @@
+{
+  "name": "SSM TV",
+  "description": "Live TV streaming directory and broadcaster management platform for Bangladesh, India, and international channels with multi-server failover, real stream validation, and secure administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

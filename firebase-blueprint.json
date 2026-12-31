@@ -1,0 +1,243 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered SSM TV user profile with PII strictly isolated to owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 512 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator registry record. Grants administrative access across SSM TV.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "level": { "type": "string", "enum": ["super_admin", "admin"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "level", "createdAt", "updatedAt"]
+    },
+    "Country": {
+      "title": "Country",
+      "description": "Country or regional section in the SSM TV directory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "code": { "type": "string", "maxLength": 10 },
+        "region": { "type": "string", "maxLength": 60 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "code", "sortOrder", "isActive", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Channel genre or category in the SSM TV directory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "slug": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 240 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "sortOrder", "isActive", "createdAt", "updatedAt"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "Official TV broadcaster directory entry with metadata and live validation state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "countryId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "language": { "type": "string", "maxLength": 60 },
+        "categoryId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "broadcaster": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "officialWebsiteUrl": { "type": "string", "maxLength": 512 },
+        "streamFormat": { "type": "string", "enum": ["HLS", "MP4", "DASH", "NONE"] },
+        "status": { "type": "string", "enum": ["online", "offline", "no_stream", "drm_protected", "error", "checking"] },
+        "isActive": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "activeServerCount": { "type": "number" },
+        "lastCheckedAt": { "type": "string", "maxLength": 64 },
+        "lastError": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "countryId", "countryName", "language", "categoryId", "categoryName", "broadcaster", "description", "officialWebsiteUrl", "streamFormat", "status", "isActive", "createdAt", "updatedAt"]
+    },
+    "StreamServer": {
+      "title": "StreamServer",
+      "description": "Configurable stream server slot (1 to 5) attached to a channel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serverSlot": { "type": "number" },
+        "serverName": { "type": "string", "maxLength": 80 },
+        "streamUrl": { "type": "string", "maxLength": 1024 },
+        "protocol": { "type": "string", "enum": ["HLS", "MP4", "DASH"] },
+        "quality": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "userAgent": { "type": "string", "maxLength": 256 },
+        "referer": { "type": "string", "maxLength": 512 },
+        "customHeaders": { "type": "string", "maxLength": 1024 },
+        "lastStatus": { "type": "string", "enum": ["online", "offline", "no_stream", "drm_protected", "error", "unchecked", "expired"] },
+        "lastHttpCode": { "type": "number" },
+        "lastLatencyMs": { "type": "number" },
+        "lastError": { "type": "string", "maxLength": 400 },
+        "lastCheckedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "channelId", "serverSlot", "serverName", "streamUrl", "protocol", "quality", "priority", "isActive", "lastStatus", "createdAt", "updatedAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "User favorite channel record keyed by uid_channelId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 180, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelName": { "type": "string", "maxLength": 120 },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "channelId", "channelName", "createdAt"]
+    },
+    "WatchHistory": {
+      "title": "WatchHistory",
+      "description": "User recently watched channel history record keyed by uid_channelId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 180, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelName": { "type": "string", "maxLength": 120 },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "lastServerSlot": { "type": "number" },
+        "watchedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "channelId", "channelName", "watchedAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User-submitted broken stream or metadata report for admin review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelName": { "type": "string", "maxLength": 120 },
+        "serverSlot": { "type": "number" },
+        "reason": { "type": "string", "enum": ["offline", "buffering", "wrong_channel", "broken_audio", "expired_url", "other"] },
+        "details": { "type": "string", "maxLength": 1000 },
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "channelId", "channelName", "reason", "details", "reporterId", "status", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global public configuration for SSM TV.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "maxLength": 80 },
+        "appLogoUrl": { "type": "string", "maxLength": 512 },
+        "splashEnabled": { "type": "boolean" },
+        "themeAccent": { "type": "string", "enum": ["cyan", "blue", "sky"] },
+        "defaultCountryId": { "type": "string", "maxLength": 64 },
+        "defaultCategoryId": { "type": "string", "maxLength": 64 },
+        "autoplayEnabled": { "type": "boolean" },
+        "autoFailoverEnabled": { "type": "boolean" },
+        "mutedStart": { "type": "boolean" },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "contactUrl": { "type": "string", "maxLength": 512 },
+        "privacyPolicy": { "type": "string", "maxLength": 6000 },
+        "termsAndConditions": { "type": "string", "maxLength": 6000 },
+        "appVersion": { "type": "string", "maxLength": 32 },
+        "directorySeeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "splashEnabled", "themeAccent", "defaultCountryId", "defaultCategoryId", "autoplayEnabled", "autoFailoverEnabled", "mutedStart", "appVersion", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user profiles. Read/write restricted to owner or admin."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized administrator registry."
+    },
+    "/countries/{countryId}": {
+      "schema": { "$ref": "#/entities/Country" },
+      "description": "Public country sections managed by admins."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Public channel categories managed by admins."
+    },
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/Channel" },
+      "description": "Public channel directory entries managed by admins."
+    },
+    "/stream_servers/{serverId}": {
+      "schema": { "$ref": "#/entities/StreamServer" },
+      "description": "Publicly readable active server configs (5 per channel) managed by admins."
+    },
+    "/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "Per-user favorite channels restricted strictly to owner."
+    },
+    "/watch_history/{historyId}": {
+      "schema": { "$ref": "#/entities/WatchHistory" },
+      "description": "Per-user watch history restricted strictly to owner."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Broken stream reports submitted by authenticated users and triaged by admins."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global application settings readable publicly and editable only by admins."
+    }
+  }
+}
